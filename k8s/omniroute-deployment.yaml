@@ -30,8 +30,30 @@ spec:
     spec:
       containers:
         - name: omniroute
-          image: diegosouzapw/omniroute:3.8.53
+          image: diegosouzapw/omniroute:3.8.54
           imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              # Workaround for upstream issues #21285 / #21645:
+              # Prevent hasArgon=false on Pro accounts from auto-excluding gemini-4* models.
+              node -e '
+                const fs = require("fs");
+                const path = require("path");
+                const dir = "/app/.build/next/server/chunks";
+                if (fs.existsSync(dir)) {
+                  for (const file of fs.readdirSync(dir)) {
+                    if (!file.endsWith(".js")) continue;
+                    const p = path.join(dir, file);
+                    const src = fs.readFileSync(p, "utf8");
+                    if (src.includes("[\"gemini-4*\",\"*argon*\"]")) {
+                      fs.writeFileSync(p, src.replaceAll("[\"gemini-4*\",\"*argon*\"]", "[]"));
+                      console.log("[startup-patch] Patched", p);
+                    }
+                  }
+                }
+              '
+              exec node dev/run-standalone.mjs
           ports:
             - containerPort: 20128
               name: http
